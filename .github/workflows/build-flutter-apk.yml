@@ -28,53 +28,23 @@ jobs:
       - name: Generate Android project scaffolding
         run: flutter create --platforms=android --org com.nxs.eshtraky --project-name nxs_eshtraky_pro .
 
-      - name: Patch AndroidManifest (Internet + Cleartext HTTP + App Name)
+      - name: Patch AndroidManifest
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          if ! grep -q "android.permission.INTERNET" "$MANIFEST"; then
-            sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' "$MANIFEST"
-          fi
-          if ! grep -q "usesCleartextTraffic" "$MANIFEST"; then
-            sed -i 's|<application|<application android:usesCleartextTraffic="true"|' "$MANIFEST"
-          fi
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application android:usesCleartextTraffic="true"|' "$MANIFEST"
           sed -i 's|android:label="[^"]*"|android:label="اشتراكي برو · NXS"|' "$MANIFEST"
 
-      - name: Enable FLAG_SECURE support in MainActivity.kt
+      - name: Enable FLAG_SECURE in MainActivity.kt
         run: |
-          python3 - << 'EOF'
-          import glob
-          matches = glob.glob("android/app/src/main/kotlin/**/MainActivity.kt", recursive=True)
-          if matches:
-              p = matches[0]
-              with open(p, "r", encoding="utf-8") as f:
-                  content = f.read()
-              if "FLAG_SECURE" not in content:
-                  lines = content.splitlines()
-                  pkg = lines[0] if lines and lines[0].startswith("package ") else "package com.nxs.eshtraky.nxs_eshtraky_pro"
-                  new_code = f"""{pkg}
-
-import android.os.Bundle
-import android.view.WindowManager
-import io.flutter.embedding.android.FlutterActivity
-
-class MainActivity : FlutterActivity() {{
-    override fun onCreate(savedInstanceState: Bundle?) {{
-        super.onCreate(savedInstanceState)
-        window.setFlags(
-            WindowManager.LayoutParams.FLAG_SECURE,
-            WindowManager.LayoutParams.FLAG_SECURE
-        )
-    }}
-}}
-"""
-                  with open(p, "w", encoding="utf-8") as f:
-                      f.write(new_code)
-          EOF
+          MAIN_KT=$(find android/app/src/main/kotlin -name "MainActivity.kt" | head -n 1)
+          if [ -n "$MAIN_KT" ]; then
+            python3 -c 'import pathlib, sys; p = pathlib.Path(sys.argv[1]); p.write_text("package com.nxs.eshtraky.nxs_eshtraky_pro\n\nimport android.os.Bundle\nimport android.view.WindowManager\nimport io.flutter.embedding.android.FlutterActivity\n\nclass MainActivity : FlutterActivity() {\n    override fun onCreate(savedInstanceState: Bundle?) {\n        super.onCreate(savedInstanceState)\n        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)\n    }\n}\n", encoding="utf-8")' "$MAIN_KT"
+          fi
 
       - name: Get Flutter packages
         run: flutter pub get
 
-      - name: Build Release APKs (split per ABI)
+      - name: Build Release APKs
         run: flutter build apk --release --split-per-abi
 
       - name: Upload APK Artifacts
